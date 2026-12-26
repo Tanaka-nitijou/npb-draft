@@ -2238,6 +2238,46 @@ button.overview-chip:disabled{cursor:default}
   .mobile-bottom-nav{grid-template-columns:repeat(5,1fr)}
 }
 
+/* 振り返り分析・対戦シミュレーション */
+.sim-toggle-wrap{
+  display:flex; align-items:center; gap:var(--space-2,8px);
+  min-height:44px; margin:var(--space-3,12px) 0; color:#CBD5E1; font-size:.92rem; cursor:pointer;
+}
+.sim-toggle-wrap input{width:20px; height:20px; accent-color:#E8C15A}
+.analysis-panel{
+  background:#10141B; border:1px solid rgba(255,255,255,.10); border-radius:10px;
+  padding:var(--space-4,16px); margin:var(--space-4,16px) 0;
+}
+.analysis-panel h3{color:var(--gold,#E8C15A); font-size:1.05rem; margin:0 0 var(--space-3,12px)}
+.retro-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:var(--space-3,12px)}
+.retro-card{
+  background:#0B0F16; border:1px solid rgba(255,255,255,.10); border-radius:8px;
+  padding:var(--space-3,12px); display:flex; flex-direction:column; gap:4px;
+}
+.retro-label{color:#A8B0BE; font-size:.78rem; font-weight:700}
+.retro-card strong{color:#F5F2EA; font-size:1rem}
+.retro-card span:last-child{color:#A8B0BE; font-size:.82rem}
+.sim-prob{color:#CBD5E1; font-size:.9rem; margin-bottom:var(--space-2,8px)}
+.sim-table-wrap{overflow-x:auto}
+.sim-table{width:100%; border-collapse:collapse; font-size:.88rem; min-width:340px}
+.sim-table th,.sim-table td{
+  border-bottom:1px solid rgba(255,255,255,.08); padding:6px 4px; text-align:center;
+  font-variant-numeric:tabular-nums; color:#F5F2EA;
+}
+.sim-table th{color:#A8B0BE; font-size:.78rem}
+.sim-team{text-align:left !important; font-weight:700; white-space:nowrap}
+.sim-score{font-family:Oswald,sans-serif; font-weight:700; color:#E8C15A; font-size:1.05rem}
+.sim-result{
+  text-align:center; font-size:1.25rem; font-weight:900; color:#E8C15A;
+  margin:var(--space-3,12px) 0 var(--space-2,8px);
+}
+.sim-lines p{color:#CBD5E1; font-size:.9rem; margin:4px 0; line-height:1.6}
+.sim-note,.sim-empty{color:#A8B0BE; font-size:.8rem; margin-top:var(--space-2,8px)}
+.sim-run{margin-top:var(--space-3,12px); min-height:48px; width:100%}
+.sim-table{min-width:0; font-size:.8rem}
+.sim-table th,.sim-table td{padding:6px 2px}
+.sim-team{font-size:.78rem; max-width:92px; overflow:hidden; text-overflow:ellipsis}
+
 </style>
 </head>
 <body>
@@ -8497,6 +8537,223 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,"
     });
   }
   render();
+})();
+
+</script>
+<script>
+/* 結果画面：ドラフト振り返り分析＋簡易対戦シミュレーション（事前にON/OFF選択可） */
+(function () {
+  var SIM_KEY = "npb2026_sim_enabled_v1";
+  function simEnabled() {
+    try { return localStorage.getItem(SIM_KEY) !== "0"; } catch (e) { return true; }
+  }
+  /* 設定画面にシミュレーションのON/OFFを追加 */
+  var setupScreen = document.getElementById("setup-screen");
+  if (setupScreen && !document.getElementById("sim-toggle-wrap")) {
+    var wrap = document.createElement("label");
+    wrap.id = "sim-toggle-wrap";
+    wrap.className = "sim-toggle-wrap";
+    wrap.innerHTML = '<input type="checkbox" id="sim-toggle"> 終了後に簡易対戦シミュレーションを行う';
+    var startBtn = setupScreen.querySelector("button");
+    if (startBtn && startBtn.parentNode) startBtn.parentNode.insertBefore(wrap, startBtn);
+    else setupScreen.appendChild(wrap);
+    var checkbox = wrap.querySelector("#sim-toggle");
+    checkbox.checked = simEnabled();
+    checkbox.addEventListener("change", function () {
+      try { localStorage.setItem(SIM_KEY, checkbox.checked ? "1" : "0"); } catch (e) {}
+      syncSimPanel();
+    });
+  }
+
+  var resultScreen = document.getElementById("result-screen");
+  if (!resultScreen) return;
+  var retroPanel = document.createElement("section");
+  retroPanel.id = "retro-panel";
+  retroPanel.className = "analysis-panel";
+  retroPanel.innerHTML = "<h3>ドラフト振り返り</h3><div class=\"retro-body\"></div>";
+  var simPanel = document.createElement("section");
+  simPanel.id = "sim-panel";
+  simPanel.className = "analysis-panel";
+  simPanel.innerHTML =
+    "<h3>簡易対戦シミュレーション</h3>" +
+    '<div class="sim-body"></div>' +
+    '<button type="button" class="btn btn-gold sim-run">試合開始</button>';
+  var boardPanel = document.getElementById("result-board");
+  if (boardPanel) {
+    resultScreen.insertBefore(retroPanel, boardPanel);
+    resultScreen.insertBefore(simPanel, boardPanel);
+  } else {
+    resultScreen.appendChild(retroPanel);
+    resultScreen.appendChild(simPanel);
+  }
+  function syncSimPanel() {
+    simPanel.style.display = simEnabled() ? "" : "none";
+  }
+  syncSimPanel();
+
+  function starOf(p) {
+    var est = (window.PAWAPURO_ESTIMATES || {})[p.name + "|" + (p.teamName || p.team)];
+    return est && est.star ? est.star : 270;
+  }
+  function teams() {
+    return (typeof state !== "undefined" && state.teams) ? state.teams : [];
+  }
+
+  /* ---------- 振り返り ---------- */
+  var lastRetroSignature = "";
+  function renderRetro() {
+    var ts = teams();
+    if (!ts.length || !ts.some(function (t) { return (t.roster || []).length; })) return;
+    var signature = ts.map(function (t) {
+      return (t.roster || []).map(function (p) { return p.id; }).join(",");
+    }).join("|");
+    if (signature === lastRetroSignature) return;
+    lastRetroSignature = signature;
+
+    var all = [];
+    ts.forEach(function (t) {
+      (t.roster || []).forEach(function (p) { all.push({ p: p, team: t }); });
+    });
+    var byRound = {};
+    all.forEach(function (x) {
+      var r = x.p.draftRound || 99;
+      (byRound[r] = byRound[r] || []).push(starOf(x.p));
+    });
+    function roundMedian(r) {
+      var arr = (byRound[r] || []).slice().sort(function (a, b) { return a - b; });
+      return arr.length ? arr[Math.floor(arr.length / 2)] : 300;
+    }
+    var best = all.slice().sort(function (a, b) { return starOf(b.p) - starOf(a.p); })[0];
+    var latePicks = all.filter(function (x) { return (x.p.draftRound || 0) >= 4; });
+    var bargainCandidates = (latePicks.length ? latePicks : all).slice().sort(function (a, b) {
+      return (starOf(b.p) - roundMedian(b.p.draftRound || 99)) -
+             (starOf(a.p) - roundMedian(a.p.draftRound || 99));
+    });
+    var bargain = bargainCandidates.filter(function (x) { return x !== best; })[0] || bargainCandidates[0];
+    var logText = "";
+    var logList = document.getElementById("log-list");
+    if (logList) logText = logList.textContent || "";
+    var conflictWins = ts.map(function (t) {
+      var count = 0;
+      if (logList) {
+        Array.prototype.forEach.call(logList.children, function (li) {
+          var text = li.textContent || "";
+          if (text.indexOf("交渉権") >= 0 && text.indexOf(t.name) >= 0) count++;
+        });
+      }
+      return count;
+    });
+
+    var html = '<div class="retro-grid">';
+    if (best) {
+      html += '<div class="retro-card"><span class="retro-label">最高の指名</span>' +
+        "<strong>" + best.p.name + " ☆" + starOf(best.p) + "</strong>" +
+        "<span>" + best.team.name + "・" + (best.p.draftRound || "-") + "巡目</span></div>";
+    }
+    if (bargain && bargain !== best) {
+      html += '<div class="retro-card"><span class="retro-label">お買い得指名</span>' +
+        "<strong>" + bargain.p.name + " ☆" + starOf(bargain.p) + "</strong>" +
+        "<span>" + bargain.team.name + "・" + (bargain.p.draftRound || "-") + "巡目で獲得</span></div>";
+    }
+    ts.forEach(function (t, i) {
+      var roster = t.roster || [];
+      var total = roster.reduce(function (s, p) { return s + starOf(p); }, 0);
+      var sCount = roster.filter(function (p) { return p.rank === "S"; }).length;
+      html += '<div class="retro-card"><span class="retro-label">' + t.name + "</span>" +
+        "<strong>合計☆" + total + "</strong>" +
+        "<span>Sランク" + sCount + "人・競合勝利" + conflictWins[i] + "回</span></div>";
+    });
+    html += "</div>";
+    retroPanel.querySelector(".retro-body").innerHTML = html;
+  }
+
+  /* ---------- シミュレーション ---------- */
+  function teamStrength(t) {
+    var roster = (t.roster || []).slice().sort(function (a, b) { return starOf(b) - starOf(a); });
+    var batters = roster.filter(function (p) { return p.subPos !== "投手"; }).slice(0, 9);
+    var pitchers = roster.filter(function (p) { return p.subPos === "投手"; }).slice(0, 6);
+    function avg(arr) {
+      return arr.length ? arr.reduce(function (s, p) { return s + starOf(p); }, 0) / arr.length : 270;
+    }
+    var positions = ["捕手", "二遊", "一三", "外野"];
+    var filled = positions.filter(function (pos) {
+      return roster.some(function (p) { return p.subPos === pos; });
+    }).length;
+    return {
+      batting: avg(batters),
+      pitching: avg(pitchers),
+      total: avg(batters) * 0.55 + avg(pitchers) * 0.45 + filled * 2,
+      ace: pitchers[0] || null,
+      cleanup: batters[0] || null
+    };
+  }
+  function rand(min, max) { return min + Math.random() * (max - min); }
+  function simulate() {
+    var ts = teams().filter(function (t) { return (t.roster || []).length; });
+    var body = simPanel.querySelector(".sim-body");
+    if (ts.length < 2) {
+      body.innerHTML = '<div class="sim-empty">2チーム以上で対戦できます</div>';
+      return;
+    }
+    var a = ts[0], b = ts[1];
+    var sa = teamStrength(a), sb = teamStrength(b);
+    var diff = sa.total - sb.total;
+    var winProbA = 1 / (1 + Math.exp(-diff / 18));
+    var inningsA = [], inningsB = [], scoreA = 0, scoreB = 0;
+    for (var i = 0; i < 9; i++) {
+      var ra = Math.max(0, Math.round(rand(-0.6, 1.6) + (sa.batting - sb.pitching) / 60));
+      var rb = Math.max(0, Math.round(rand(-0.6, 1.6) + (sb.batting - sa.pitching) / 60));
+      if (i === 8 && scoreA + ra !== scoreB + rb) { /* そのまま */ }
+      inningsA.push(ra); inningsB.push(rb);
+      scoreA += ra; scoreB += rb;
+    }
+    if (scoreA === scoreB) {
+      if (Math.random() < winProbA) { inningsA[8]++; scoreA++; }
+      else { inningsB[8]++; scoreB++; }
+    }
+    var winner = scoreA > scoreB ? a : b;
+    var loser = scoreA > scoreB ? b : a;
+    var winStrength = scoreA > scoreB ? sa : sb;
+    var lines = [];
+    lines.push("先発は" + a.name + "・" + (sa.ace ? sa.ace.name : "エース") + "、" +
+      b.name + "・" + (sb.ace ? sb.ace.name : "エース") + "の投げ合い。");
+    if (winStrength.cleanup) {
+      lines.push(winStrength.cleanup.name + "の打棒が光り、" + winner.name + "が主導権を握る。");
+    }
+    lines.push("終盤までもつれた一戦は、" + Math.max(scoreA, scoreB) + "対" +
+      Math.min(scoreA, scoreB) + "で" + winner.name + "の勝利！");
+    function row(t, innings, score) {
+      return "<tr><td class=\"sim-team\">" + t.name + "</td>" +
+        innings.map(function (r) { return "<td>" + r + "</td>"; }).join("") +
+        '<td class="sim-score">' + score + "</td></tr>";
+    }
+    body.innerHTML =
+      '<div class="sim-prob">' + a.name + " 勝率" + Math.round(winProbA * 100) + "% ／ " +
+      b.name + " 勝率" + Math.round((1 - winProbA) * 100) + "%</div>" +
+      '<div class="sim-table-wrap"><table class="sim-table"><thead><tr><th></th>' +
+      [1,2,3,4,5,6,7,8,9].map(function (n) { return "<th>" + n + "</th>"; }).join("") +
+      "<th>計</th></tr></thead><tbody>" +
+      row(a, inningsA, scoreA) + row(b, inningsB, scoreB) +
+      "</tbody></table></div>" +
+      '<div class="sim-result">' + winner.name + " の勝利</div>" +
+      '<div class="sim-lines">' + lines.map(function (l) { return "<p>" + l + "</p>"; }).join("") + "</div>" +
+      '<div class="sim-note">☆値とポジション充足からの簡易計算です。オンラインでは各自の画面で結果が異なります。</div>';
+    simPanel.querySelector(".sim-run").textContent = "再戦する";
+    if (window.NPB_SOUND) window.NPB_SOUND.play("win");
+  }
+  simPanel.querySelector(".sim-run").addEventListener("click", simulate);
+
+  var debounce = null;
+  function schedule() {
+    if (debounce) clearTimeout(debounce);
+    debounce = setTimeout(function () { renderRetro(); syncSimPanel(); }, 250);
+  }
+  if (window.MutationObserver) {
+    var rostersNode = document.getElementById("result-rosters");
+    if (rostersNode) new MutationObserver(schedule).observe(rostersNode, { childList: true, subtree: true });
+    new MutationObserver(schedule).observe(resultScreen, { attributes: true, attributeFilter: ["class"] });
+  }
+  renderRetro();
 })();
 
 </script>
