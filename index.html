@@ -2167,6 +2167,77 @@ header{display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-2)}
   .trade-list{max-height:200px}
 }
 
+/* 指名順ボード */
+.board-panel{
+  background:#10141B; border:1px solid rgba(255,255,255,.10); border-radius:10px;
+  padding:var(--space-4,16px); margin:var(--space-4,16px) 0;
+}
+.board-panel h3{color:var(--gold,#E8C15A); font-size:1.05rem; margin:0 0 var(--space-3,12px)}
+.board-wrap{overflow-x:auto}
+.board-empty{color:#A8B0BE; font-size:.9rem}
+.board-table{width:100%; border-collapse:collapse; font-size:.88rem; min-width:300px}
+.board-table th,.board-table td{
+  border-bottom:1px solid rgba(255,255,255,.08); padding:8px; text-align:left; vertical-align:top;
+}
+.board-table th{color:#CBD5E1; font-size:.82rem; white-space:nowrap}
+.board-round{
+  font-family:Oswald,sans-serif; font-weight:700; color:#A8B0BE; text-align:center !important;
+  font-variant-numeric:tabular-nums; width:36px;
+}
+.board-current{background:rgba(232,193,90,.08)}
+.board-none{color:#5B6577}
+.board-pick{
+  display:block; padding:4px 8px; margin:2px 0; border-radius:6px;
+  background:#0B0F16; border-left:3px solid #5B6577; color:#F5F2EA; font-weight:700;
+}
+.board-pick.rank-s{border-left-color:#E8C15A}
+.board-pick.rank-a{border-left-color:#E23A2E}
+.board-pick.rank-b{border-left-color:#3B82F6}
+.board-pick.rank-c{border-left-color:#5B6577}
+.board-star{color:#E8C15A; font-family:Oswald,sans-serif; font-size:.8rem; font-variant-numeric:tabular-nums}
+/* ログのコメント欄 */
+#online-chat-controls{margin-top:var(--space-3,12px)}
+.stamp-row{display:flex; flex-wrap:wrap; gap:var(--space-2,8px); margin-bottom:var(--space-2,8px)}
+.chat-bar{display:flex; gap:var(--space-2,8px)}
+.chat-bar input{flex:1; min-width:0}
+.chat-bar .btn{flex:0 0 auto; padding:0 var(--space-5,24px)}
+
+/* 全体リスト */
+.overview-panel{
+  background:#10141B; border:1px solid rgba(255,255,255,.10); border-radius:10px;
+  padding:var(--space-4,16px); margin:var(--space-4,16px) 0;
+}
+.overview-head{display:flex; align-items:center; justify-content:space-between; gap:var(--space-3,12px)}
+.overview-head h3{color:var(--gold,#E8C15A); font-size:1.05rem; margin:0}
+.overview-body{margin-top:var(--space-3,12px)}
+.overview-body.hidden{display:none}
+.overview-empty{color:#A8B0BE; font-size:.9rem}
+.overview-group{margin-bottom:var(--space-4,16px)}
+.overview-group h4{color:#CBD5E1; font-size:.92rem; margin:0 0 var(--space-2,8px)}
+.overview-count{color:#A8B0BE; font-size:.8rem; font-weight:500}
+.overview-chips{display:flex; flex-wrap:wrap; gap:6px}
+.overview-chip{
+  display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:999px;
+  background:#0B0F16; border:1px solid rgba(255,255,255,.14); border-left:3px solid #5B6577;
+  color:#F5F2EA; font-size:.82rem; font-weight:700; line-height:1.3;
+}
+.overview-chip.rank-s{border-left-color:#E8C15A}
+.overview-chip.rank-a{border-left-color:#E23A2E}
+.overview-chip.rank-b{border-left-color:#3B82F6}
+.overview-chip.rank-c{border-left-color:#5B6577}
+.overview-chip.is-drafted{opacity:.42}
+.overview-rank{font-family:Oswald,sans-serif; font-size:.72rem; color:#A8B0BE}
+.overview-star{color:#E8C15A; font-family:Oswald,sans-serif; font-size:.76rem; font-variant-numeric:tabular-nums}
+.overview-owner{color:#A8B0BE; font-size:.72rem; font-weight:500}
+.overview-hint{color:#A8B0BE; font-size:.78rem; font-weight:500; margin-left:8px}
+button.overview-chip{cursor:pointer; font-family:inherit; min-height:36px}
+button.overview-chip:not(:disabled):hover{border-color:rgba(232,193,90,.7)}
+button.overview-chip:disabled{cursor:default}
+.mobile-bottom-nav button{font-size:.8rem; padding:0 2px}
+@media (max-width:760px){
+  .mobile-bottom-nav{grid-template-columns:repeat(5,1fr)}
+}
+
 </style>
 </head>
 <body>
@@ -5957,6 +6028,7 @@ document.getElementById("join-room-id").value = decodeURIComponent(match[1]).rep
     nav.setAttribute("aria-label", "ドラフト画面ナビゲーション");
     var targets = [
       ["選手一覧", ".pool-panel"],
+      ["全体リスト", "#overview-panel"],
       ["獲得選手", ".rosters-panel"],
       ["ログ", ".log-panel"],
       ["上へ", ".draft-status-bar"]
@@ -8209,6 +8281,222 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,"
       wasHidden = hidden;
     }).observe(screen, { attributes: true, attributeFilter: ["class"] });
   });
+})();
+
+</script>
+<script>
+/* 指名順ボード：巡目ごとに各チームの指名選手を並べる（ドラフト中・結果画面） */
+(function () {
+  function makePanel(id) {
+    var panel = document.createElement("section");
+    panel.id = id;
+    panel.className = "board-panel";
+    panel.innerHTML = "<h3>指名順ボード</h3><div class=\"board-wrap\"></div>";
+    return panel;
+  }
+  var draftPanel = makePanel("draft-board");
+  var logPanel = document.querySelector(".log-panel");
+  if (logPanel && logPanel.parentNode) logPanel.parentNode.insertBefore(draftPanel, logPanel);
+  var resultPanel = makePanel("result-board");
+  var resultScreen = document.getElementById("result-screen");
+  var tradePanel = document.getElementById("trade-panel");
+  if (resultScreen) {
+    if (tradePanel) resultScreen.insertBefore(resultPanel, tradePanel);
+    else resultScreen.appendChild(resultPanel);
+  }
+
+  function starOf(p) {
+    var est = (window.PAWAPURO_ESTIMATES || {})[p.name + "|" + (p.teamName || p.team)];
+    return est && est.star ? est.star : null;
+  }
+  var lastSignature = "";
+  function render() {
+    var ts = (typeof state !== "undefined" && state.teams) ? state.teams : [];
+    if (!ts.length) return;
+    var signature = ts.map(function (t) {
+      return (t.roster || []).map(function (p) { return p.id + "@" + p.draftRound; }).join(",");
+    }).join("|") + "#" + (state.currentRound || 0);
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+
+    var maxRound = 0;
+    ts.forEach(function (t) {
+      (t.roster || []).forEach(function (p) {
+        if (p.draftRound && p.draftRound > maxRound) maxRound = p.draftRound;
+      });
+    });
+    var totalRounds = state.totalRounds || maxRound;
+    var showRounds = Math.max(maxRound, Math.min(totalRounds, (state.currentRound || 1)));
+    var html = "";
+    if (!maxRound) {
+      html = '<div class="board-empty">まだ指名がありません</div>';
+    } else {
+      html = '<table class="board-table"><thead><tr><th>巡</th>' +
+        ts.map(function (t) { return "<th>" + t.name + "</th>"; }).join("") +
+        "</tr></thead><tbody>";
+      for (var round = 1; round <= showRounds; round++) {
+        var isCurrent = round === state.currentRound && state.phase !== "finished";
+        html += '<tr' + (isCurrent ? ' class="board-current"' : "") + "><td class=\"board-round\">" + round + "</td>";
+        ts.forEach(function (t) {
+          var picks = (t.roster || []).filter(function (p) { return p.draftRound === round; });
+          if (!picks.length) {
+            html += '<td class="board-none">—</td>';
+          } else {
+            html += "<td>" + picks.map(function (p) {
+              var star = starOf(p);
+              return '<span class="board-pick rank-' + String(p.rank || "c").toLowerCase() + '">' +
+                p.name + (star ? ' <span class="board-star">☆' + star + "</span>" : "") + "</span>";
+            }).join("") + "</td>";
+          }
+        });
+        html += "</tr>";
+      }
+      html += "</tbody></table>";
+    }
+    [draftPanel, resultPanel].forEach(function (panel) {
+      var wrap = panel.querySelector(".board-wrap");
+      if (wrap) wrap.innerHTML = html;
+    });
+  }
+
+  var debounce = null;
+  function schedule() {
+    if (debounce) clearTimeout(debounce);
+    debounce = setTimeout(render, 200);
+  }
+  if (window.MutationObserver) {
+    ["rosters-grid", "result-rosters", "log-list"].forEach(function (id) {
+      var node = document.getElementById(id);
+      if (node) new MutationObserver(schedule).observe(node, { childList: true, subtree: true });
+    });
+  }
+  render();
+})();
+
+</script>
+<script>
+/* ログのコメント機能を常時表示する（ローカル対戦でもコメントを残せる） */
+(function () {
+  var controls = document.getElementById("online-chat-controls");
+  if (!controls) return;
+  function show() { controls.classList.remove("hidden"); }
+  show();
+  if (window.MutationObserver) {
+    new MutationObserver(function () {
+      if (controls.classList.contains("hidden")) show();
+    }).observe(controls, { attributes: true, attributeFilter: ["class"] });
+  }
+  if (typeof sendQuickStamp === "function") {
+    var orig = sendQuickStamp;
+    sendQuickStamp = function (text) {
+      if (typeof net !== "undefined" && net.playMode === "online") {
+        return orig(text);
+      }
+      var myName = "プレイヤー";
+      if (typeof state !== "undefined" && state.teams && state.teams.length) {
+        var idx = 0;
+        if (state.phase === "normal" && state.turnQueue) {
+          var active = state.turnQueue[state.turnPointer];
+          if (active !== undefined && state.teams[active] && !state.teams[active].isCpu) idx = active;
+        }
+        myName = state.teams[idx].name || myName;
+      }
+      if (typeof addLog === "function") {
+        var safe = typeof escapeHtml === "function" ? escapeHtml(text) : text;
+        var safeName = typeof escapeHtml === "function" ? escapeHtml(myName) : myName;
+        addLog("💬 <strong>" + safeName + "</strong>: " + safe, false, true);
+      }
+    };
+  }
+})();
+
+</script>
+<script>
+/* 全体リスト：72人候補をポジション別に一覧表示（獲得済みは薄く表示） */
+(function () {
+  var poolPanel = document.querySelector(".pool-panel");
+  if (!poolPanel || document.getElementById("overview-panel")) return;
+  var panel = document.createElement("section");
+  panel.id = "overview-panel";
+  panel.className = "overview-panel";
+  panel.innerHTML =
+    '<div class="overview-head"><h3>全体リスト（72人候補）<span class="overview-hint">タップで指名</span></h3>' +
+    '<button type="button" class="btn btn-outline overview-toggle">閉じる</button></div>' +
+    '<div class="overview-body"></div>';
+  poolPanel.parentNode.insertBefore(panel, poolPanel.nextSibling);
+  var body = panel.querySelector(".overview-body");
+  var toggle = panel.querySelector(".overview-toggle");
+  toggle.addEventListener("click", function () {
+    var closed = body.classList.toggle("hidden");
+    toggle.textContent = closed ? "開く" : "閉じる";
+  });
+  body.addEventListener("click", function (e) {
+    var chip = e.target.closest ? e.target.closest(".overview-chip") : null;
+    if (!chip || chip.disabled) return;
+    var id = Number(chip.getAttribute("data-player-id"));
+    if (typeof handleDraftClick === "function") handleDraftClick(id);
+  });
+
+  function starOf(p) {
+    var est = (window.PAWAPURO_ESTIMATES || {})[p.name + "|" + (p.teamName || p.team)];
+    return est && est.star ? est.star : 0;
+  }
+  var lastSignature = "";
+  function render() {
+    var pool = (typeof ACTIVE_POOL !== "undefined" && Array.isArray(ACTIVE_POOL)) ? ACTIVE_POOL : [];
+    if (!pool.length) {
+      if (lastSignature !== "empty") {
+        lastSignature = "empty";
+        body.innerHTML = '<div class="overview-empty">ドラフト開始後に表示されます</div>';
+      }
+      return;
+    }
+    var signature = pool.map(function (p) { return p.id + ":" + p.draftedBy; }).join(",");
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+    var groups = [
+      ["投手", function (p) { return p.subPos === "投手"; }],
+      ["捕手", function (p) { return p.subPos === "捕手"; }],
+      ["内野手", function (p) { return p.subPos === "二遊" || p.subPos === "一三"; }],
+      ["外野手", function (p) { return p.subPos === "外野"; }]
+    ];
+    var teams = (typeof state !== "undefined" && state.teams) ? state.teams : [];
+    var html = "";
+    groups.forEach(function (group) {
+      var players = pool.filter(group[1]).sort(function (a, b) { return starOf(b) - starOf(a); });
+      if (!players.length) return;
+      var remaining = players.filter(function (p) { return p.draftedBy === null; }).length;
+      html += '<div class="overview-group"><h4>' + group[0] +
+        ' <span class="overview-count">残り' + remaining + "/" + players.length + "人</span></h4>" +
+        '<div class="overview-chips">';
+      players.forEach(function (p) {
+        var drafted = p.draftedBy !== null && p.draftedBy !== undefined;
+        var owner = drafted && teams[p.draftedBy] ? teams[p.draftedBy].name : "";
+        html += '<button type="button" class="overview-chip rank-' + String(p.rank || "c").toLowerCase() +
+          (drafted ? " is-drafted" : "") + '" data-player-id="' + p.id + '"' +
+          (drafted ? " disabled" : "") + ' title="' + p.name + "（" + (p.teamName || "") +
+          "・" + (p.roleDetail || p.pos || "") + "）" + (owner ? " 獲得：" + owner : " タップで指名") + '">' +
+          '<span class="overview-rank">' + p.rank + "</span>" + p.name +
+          ' <span class="overview-star">☆' + starOf(p) + "</span>" +
+          (owner ? ' <span class="overview-owner">' + owner + "</span>" : "") +
+          "</button>";
+      });
+      html += "</div></div>";
+    });
+    body.innerHTML = html;
+  }
+  var debounce = null;
+  function schedule() {
+    if (debounce) clearTimeout(debounce);
+    debounce = setTimeout(render, 200);
+  }
+  if (window.MutationObserver) {
+    ["player-tbody", "log-list", "rosters-grid"].forEach(function (id) {
+      var node = document.getElementById(id);
+      if (node) new MutationObserver(schedule).observe(node, { childList: true, subtree: true });
+    });
+  }
+  render();
 })();
 
 </script>
