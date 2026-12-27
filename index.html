@@ -9481,5 +9481,67 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
 })();
 
 </script>
+<script>
+/* 全盛期ポジションへの変更（ユーザー承認済み）: 元データは書き換えず実行時上書き */
+(function () {
+  "use strict";
+  var OVERRIDES = {
+    "大山 悠輔|阪神": { pos: "内野手", subPos: "一三", roleDetail: "三塁" },
+    "植田 海|阪神": { pos: "内野手", subPos: "二遊", roleDetail: "遊撃" },
+    "髙寺 望夢|阪神": { pos: "外野手", subPos: "外野", roleDetail: "中堅" },
+    "度会 隆輝|DeNA": { pos: "外野手", subPos: "外野", roleDetail: "左翼" },
+    "増田 大輝|巨人": { pos: "内野手", subPos: "二遊", roleDetail: "遊撃" },
+    "知野 直人|中日": { pos: "内野手", subPos: "一三", roleDetail: "一塁" },
+    "堂林 翔太|広島": { pos: "内野手", subPos: "一三", roleDetail: "三塁" },
+    "辰見 鴻之介|広島": { pos: "外野手", subPos: "外野", roleDetail: "左翼" },
+    "茂木 栄五郎|ヤクルト": { pos: "内野手", subPos: "二遊", roleDetail: "遊撃" },
+    "北村 恵吾|ヤクルト": { pos: "内野手", subPos: "二遊", roleDetail: "二塁" },
+    "武岡 龍世|ヤクルト": { pos: "内野手", subPos: "一三", roleDetail: "三塁" },
+    "丸山 和郁|ヤクルト": { pos: "外野手", subPos: "外野", roleDetail: "右翼" },
+    "柳田 悠岐|ソフトバンク": { pos: "外野手", subPos: "外野", roleDetail: "中堅" },
+    "正木 智也|ソフトバンク": { pos: "内野手", subPos: "一三", roleDetail: "一塁" },
+    "A.マルティネス|日本ハム": { pos: "外野手", subPos: "外野", roleDetail: "左翼" },
+    "吉田 賢吾|日本ハム": { pos: "外野手", subPos: "外野", roleDetail: "中堅" },
+    "R.カストロ|日本ハム": { pos: "外野手", subPos: "外野", roleDetail: "中堅" },
+    "池田 来翔|ロッテ": { pos: "内野手", subPos: "一三", roleDetail: "一塁" },
+    "N.ソト|ロッテ": { pos: "外野手", subPos: "外野", roleDetail: "右翼" },
+    "YG安田|楽天": { pos: "内野手", subPos: "一三", roleDetail: "一塁" },
+    "中川 圭太|オリックス": { pos: "外野手", subPos: "外野", roleDetail: "左翼" },
+    "中川 勇斗|阪神": { pos: "外野手", subPos: "外野", roleDetail: "左翼" },
+    "百﨑 蒼生|阪神": { pos: "内野手", subPos: "二遊", roleDetail: "二塁" },
+    "石塚 裕惺|巨人": { pos: "内野手", subPos: "一三", roleDetail: "三塁" },
+    "小濱 佑斗|巨人": { pos: "内野手", subPos: "一三", roleDetail: "三塁" },
+    "平山 功太|巨人": { pos: "外野手", subPos: "外野", roleDetail: "右翼" },
+    "坂本 勇人|巨人": { pos: "内野手", subPos: "二遊", roleDetail: "遊撃" },
+    "筒香 嘉智|DeNA": { pos: "外野手", subPos: "外野", roleDetail: "左翼" },
+    "牧原 大成|ソフトバンク": { pos: "外野手", subPos: "外野", roleDetail: "中堅" },
+    "中村 晃|ソフトバンク": { pos: "外野手", subPos: "外野", roleDetail: "左翼" },
+    "浅村 栄斗|楽天": { pos: "内野手", subPos: "二遊", roleDetail: "二塁" },
+    "中村 剛也|西武": { pos: "内野手", subPos: "一三", roleDetail: "三塁" },
+    "栗山 巧|西武": { pos: "外野手", subPos: "外野", roleDetail: "左翼" },
+    "小園 海斗|広島": { pos: "内野手", subPos: "二遊", roleDetail: "遊撃" },
+    "大島 洋平|中日": { pos: "外野手", subPos: "外野", roleDetail: "中堅" }
+  };
+  function applyOverrides() {
+    if (typeof MASTER_PLAYERS === "undefined" || !MASTER_PLAYERS) return;
+    MASTER_PLAYERS.forEach(function (p) {
+      var o = OVERRIDES[p.name + "|" + p.teamName];
+      if (!o) return;
+      p.pos = o.pos; p.subPos = o.subPos; p.roleDetail = o.roleDetail; p.rawRole = o.roleDetail;
+    });
+  }
+  if (typeof buildMasterPlayers === "function") {
+    var original = buildMasterPlayers;
+    window.buildMasterPlayers = function () {
+      var result = original.apply(this, arguments);
+      applyOverrides();
+      return result;
+    };
+    try { buildMasterPlayers = window.buildMasterPlayers; } catch (e) {}
+  }
+  applyOverrides();
+})();
+
+</script>
 </body>
 </html>
