@@ -2278,6 +2278,10 @@ button.overview-chip:disabled{cursor:default}
 .sim-table th,.sim-table td{padding:6px 2px}
 .sim-team{font-size:.78rem; max-width:92px; overflow:hidden; text-overflow:ellipsis}
 
+.cpu-level-wrap{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.9rem;margin:6px 0}
+.cpu-level-wrap select{min-height:44px;padding:6px 10px;border-radius:8px}
+.star-optimize-btn{border-color:#c9a227;color:#e8c766}
+
 </style>
 </head>
 <body>
@@ -8891,6 +8895,192 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,"
       if (quota.textContent.indexOf("各6名") !== -1) fixAll();
     }).observe(quota, { childList: true, characterData: true, subtree: true });
   }
+})();
+
+</script>
+<script>
+/* CPU強さ調整＋投手偏り修正＋☆最適オーダー編成（元のコードは変更せず実行時に差し替え） */
+(function () {
+  "use strict";
+  var KEY = "npb2026_cpu_level_v1";
+  function level() {
+    try { return localStorage.getItem(KEY) || "normal"; } catch (e) { return "normal"; }
+  }
+  function starOf(p) {
+    var est = (window.PAWAPURO_ESTIMATES || {})[p.name + "|" + p.teamName];
+    if (est && est.star) return est.star;
+    return { S: 407, A: 352, B: 300, C: 263 }[p.rank] || 280;
+  }
+
+  /* ---- 設定画面に強さセレクトを追加 ---- */
+  function addLevelSelect() {
+    var setup = document.getElementById("setup-screen");
+    if (!setup || document.getElementById("cpu-level-wrap")) return;
+    var wrap = document.createElement("label");
+    wrap.id = "cpu-level-wrap";
+    wrap.className = "cpu-level-wrap";
+    wrap.innerHTML = '🤖 CPUの強さ ' +
+      '<select id="cpu-level">' +
+      '<option value="easy">やさしい</option>' +
+      '<option value="normal">ふつう</option>' +
+      '<option value="strong">つよい</option>' +
+      "</select>";
+    var simWrap = document.getElementById("sim-toggle-wrap");
+    if (simWrap && simWrap.parentNode) simWrap.parentNode.insertBefore(wrap, simWrap.nextSibling);
+    else setup.appendChild(wrap);
+    var sel = wrap.querySelector("#cpu-level");
+    sel.value = level();
+    sel.addEventListener("change", function () {
+      try { localStorage.setItem(KEY, sel.value); } catch (e) {}
+    });
+  }
+
+  /* ---- CPU思考の差し替え ----
+     旧AIは「不足人数×10」で投手（目標17人）の不足点が常に最大になり、
+     序盤から投手ばかり取っていた。新AIは不足を目標人数に対する割合で
+     評価し、☆（推定総合力）を主軸にする。 */
+  function chooseCpuPlayerNew(teamIdx) {
+    var team = state.teams[teamIdx];
+    var available = ACTIVE_POOL.filter(function (p) { return p.draftedBy === null; });
+    if (!available.length) return null;
+    var counts = { "投手": 0, "捕手": 0, "二遊": 0, "一三": 0, "外野": 0 };
+    team.roster.forEach(function (p) { if (counts[p.subPos] !== undefined) counts[p.subPos]++; });
+    var scale = state.totalRounds / 36;
+    var targets = {
+      "投手": Math.round(17 * scale), "捕手": Math.max(1, Math.round(3 * scale)),
+      "二遊": Math.max(1, Math.round(5 * scale)), "一三": Math.max(1, Math.round(4 * scale)),
+      "外野": Math.max(1, Math.round(7 * scale))
+    };
+    var lv = level();
+    var noise = lv === "easy" ? 55 : lv === "strong" ? 7 : 22;
+    var needWeight = lv === "strong" ? 46 : 34;
+    var round = state.currentRound || 1;
+    var scored = available.map(function (p) {
+      var score = (starOf(p) - 240) * 0.55; /* ☆主軸 */
+      var deficitRatio = (targets[p.subPos] - counts[p.subPos]) / targets[p.subPos];
+      score += deficitRatio * needWeight;    /* 割合で評価＝投手偏り解消 */
+      if (counts[p.subPos] >= targets[p.subPos]) score -= 16;
+      /* 希少ポジションが空いたまま終盤なら優先 */
+      if ((p.subPos === "捕手" || p.subPos === "二遊") && counts[p.subPos] === 0 && round >= 5) score += 26;
+      /* 序盤は目玉（S/A）を少し優先 */
+      if (round <= 3 && p.rank === "S") score += 10;
+      /* 投手は☆上位に固まりやすいので序盤は少し抑え、希少ポジションを上げる */
+      if (round <= 8) {
+        var posAdj = { "投手": -15, "捕手": 16, "二遊": 14, "一三": 6, "外野": 6 };
+        score += (posAdj[p.subPos] || 0) * (1 - (round - 1) / 10);
+      }
+      score += Math.random() * noise;
+      return { player: p, score: score };
+    });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    var topN = lv === "easy" ? 8 : lv === "strong" ? 2 : 4;
+    var pool = scored.slice(0, Math.min(topN, scored.length));
+    return pool[Math.floor(Math.random() * pool.length)].player;
+  }
+  if (typeof chooseCpuPlayer === "function") {
+    window.chooseCpuPlayer = chooseCpuPlayerNew;
+    try { chooseCpuPlayer = chooseCpuPlayerNew; } catch (e) {}
+  }
+
+  /* ---- ☆最適オーダー編成 ---- */
+  function ability(p, name) {
+    var est = (window.PAWAPURO_ESTIMATES || {})[p.name + "|" + p.teamName];
+    return (est && est.abilities && est.abilities[name]) || 50;
+  }
+  function fits(p, posCode) {
+    var r = p.roleDetail || "";
+    if (posCode === "捕") return p.pos === "捕手";
+    if (posCode === "一") return r === "一塁" || p.subPos === "一三";
+    if (posCode === "二") return r === "二塁" || p.subPos === "二遊";
+    if (posCode === "三") return r === "三塁" || p.subPos === "一三";
+    if (posCode === "遊") return r === "遊撃" || p.subPos === "二遊";
+    if (posCode === "左" || posCode === "中" || posCode === "右") return p.pos === "外野手";
+    return true; /* DH */
+  }
+  function optimizeLineup(teamIdx) {
+    var team = state.teams[teamIdx];
+    if (!team) return;
+    var batters = team.roster.filter(function (p) { return p.pos !== "投手"; })
+      .sort(function (a, b) { return starOf(b) - starOf(a); });
+    var pitchers = team.roster.filter(function (p) { return p.pos === "投手"; })
+      .sort(function (a, b) { return starOf(b) - starOf(a); });
+    /* 守備位置へ☆順に割り当て（適性外は後回し） */
+    var used = {}, assigned = {};
+    ["捕", "遊", "二", "中", "三", "一", "右", "左", "DH"].forEach(function (posCode) {
+      var pick = batters.find(function (b) { return !used[b.id] && fits(b, posCode); }) ||
+                 batters.find(function (b) { return !used[b.id]; });
+      if (pick) { used[pick.id] = true; assigned[posCode] = pick; }
+    });
+    var starters9 = Object.keys(assigned).map(function (k) { return { pos: k, p: assigned[k] }; });
+    /* 打順: 1・2番=ミート+走力、3〜5番=パワー+☆、6番以降=☆ */
+    function leadoff(x) { return ability(x.p, "ミート") + ability(x.p, "走力"); }
+    function cleanup(x) { return ability(x.p, "パワー") * 1.6 + starOf(x.p) * 0.25; }
+    var rest = starters9.slice();
+    function takeBest(fn) {
+      var best = null, bi = -1;
+      rest.forEach(function (x, i) { if (!best || fn(x) > fn(best)) { best = x; bi = i; } });
+      if (bi >= 0) rest.splice(bi, 1);
+      return best;
+    }
+    var order = [];
+    order.push(takeBest(leadoff)); order.push(takeBest(leadoff));
+    order.push(takeBest(cleanup)); order.push(takeBest(cleanup)); order.push(takeBest(cleanup));
+    rest.sort(function (a, b) { return starOf(b.p) - starOf(a.p); });
+    order = order.concat(rest).filter(Boolean);
+    var battingOrder = order.map(function (x) { return { pos: x.pos, playerId: x.p.id }; });
+    while (battingOrder.length < 9) battingOrder.push({ pos: "DH", playerId: "" });
+    /* 投手: 先発適性☆上位6→抑え→中継ぎ */
+    var usedP = {};
+    var starters = pitchers.filter(function (p) { return p.roleDetail === "先発"; }).slice(0, 6);
+    starters.forEach(function (p) { usedP[p.id] = true; });
+    pitchers.forEach(function (p) {
+      if (starters.length < 6 && !usedP[p.id]) { starters.push(p); usedP[p.id] = true; }
+    });
+    var closer = pitchers.find(function (p) { return !usedP[p.id] && p.roleDetail === "抑え"; }) ||
+                 pitchers.find(function (p) { return !usedP[p.id]; });
+    if (closer) usedP[closer.id] = true;
+    var relievers = pitchers.filter(function (p) { return !usedP[p.id]; }).slice(0, 6);
+    var bench = batters.filter(function (b) { return !used[b.id]; }).slice(0, 5).map(function (b) { return b.id; });
+    if (!state.lineupDraft) state.lineupDraft = {};
+    state.lineupDraft[teamIdx] = {
+      teamIdx: teamIdx, battingOrder: battingOrder, benchBatterIds: bench,
+      starterIds: [0, 1, 2, 3, 4, 5].map(function (i) { return starters[i] ? starters[i].id : ""; }),
+      relieverIds: [0, 1, 2, 3, 4, 5].map(function (i) { return relievers[i] ? relievers[i].id : ""; }),
+      closerId: closer ? closer.id : ""
+    };
+    if (typeof saveSessionToStorage === "function") saveSessionToStorage();
+    if (typeof renderLineupBuilder === "function") renderLineupBuilder(teamIdx);
+  }
+  window.optimizeLineupByStar = optimizeLineup;
+
+  /* オーダー編成ボックスに「☆最適編成」ボタンを足す */
+  function addOptimizeButton() {
+    var box = document.getElementById("lineup-builder-box");
+    if (!box || box.querySelector(".star-optimize-btn")) return;
+    var autoBtn = null;
+    box.querySelectorAll("button").forEach(function (b) {
+      if (b.textContent.indexOf("おまかせ自動編成") >= 0) autoBtn = b;
+    });
+    if (!autoBtn) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-outline btn-sm star-optimize-btn";
+    btn.textContent = "☆最適編成";
+    btn.addEventListener("click", function () {
+      var sel = box.querySelector("select");
+      var teamIdx = sel ? parseInt(sel.value, 10) : 0;
+      optimizeLineup(teamIdx);
+    });
+    autoBtn.parentNode.insertBefore(btn, autoBtn.nextSibling);
+  }
+  var obs = new MutationObserver(function () { addOptimizeButton(); });
+  function init() {
+    addLevelSelect();
+    var box = document.getElementById("lineup-builder-box");
+    if (box) { obs.observe(box, { childList: true }); addOptimizeButton(); }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();
 
 </script>
