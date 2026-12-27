@@ -2282,6 +2282,13 @@ button.overview-chip:disabled{cursor:default}
 .cpu-level-wrap select{min-height:44px;padding:6px 10px;border-radius:8px}
 .star-optimize-btn{border-color:#c9a227;color:#e8c766}
 
+.pool-preset-row{margin-bottom:12px}
+.pool-preset-title{font-weight:800;margin-bottom:8px}
+.pool-preset-btns{display:flex;flex-wrap:wrap;gap:8px}
+.pool-preset-btn{min-height:44px}
+.pool-preset-btn.active{border-color:#c9a227;color:#e8c766;background:rgba(201,162,39,.12)}
+.pool-preset-desc{font-size:.82rem;color:var(--text-muted,#9aa6bc);margin-top:8px}
+
 </style>
 </head>
 <body>
@@ -9078,6 +9085,76 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,"
     addLevelSelect();
     var box = document.getElementById("lineup-builder-box");
     if (box) { obs.observe(box, { childList: true }); addOptimizeButton(); }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
+</script>
+<script>
+/* ドラフト傾向プリセット（投手寄り／打撃寄り等）: 既存の配分入力を書き換えるだけ */
+(function () {
+  "use strict";
+  var KEY = "npb2026_pool_preset_v1";
+  var PRESETS = {
+    balanced:    { label: "⚖️ バランス", desc: "標準配分。投手34人・S14人。",
+                   q: [34, 6, 10, 8, 14], r: [14, 24, 28, 6] },
+    pitching:    { label: "⚾ 投手王国", desc: "投手42人（S/A多め）。エース・守護神の取り合いになる。",
+                   q: [42, 5, 8, 6, 11], r: [16, 26, 24, 6] },
+    batting:     { label: "🏏 打撃重視", desc: "野手46人。クリーンナップ候補が豊富で打順の組み甲斐がある。",
+                   q: [26, 7, 12, 10, 17], r: [16, 26, 24, 6] },
+    star:        { label: "🌟 スター大集合", desc: "S22人・A30人。目玉だらけで競合が多発する。",
+                   q: [34, 6, 10, 8, 14], r: [22, 30, 16, 4] },
+    development: { label: "🌱 育成・渋め", desc: "S8人・C14人。掘り出し物と育成枠の見極めが勝負。",
+                   q: [34, 6, 10, 8, 14], r: [8, 18, 32, 14] },
+    defense:     { label: "🧤 守備・二遊間重視", desc: "二遊14人・外野14人。センターラインを厚くできる。",
+                   q: [32, 6, 14, 6, 14], r: [12, 24, 30, 6] }
+  };
+  var QIDS = ["q-pitcher", "q-catcher", "q-mi", "q-ci", "q-of"];
+  var RIDS = ["r-S", "r-A", "r-B", "r-C"];
+  function apply(name, save) {
+    var p = PRESETS[name];
+    if (!p) return;
+    QIDS.forEach(function (id, i) { var el = document.getElementById(id); if (el) el.value = p.q[i]; });
+    RIDS.forEach(function (id, i) { var el = document.getElementById(id); if (el) el.value = p.r[i]; });
+    if (typeof updateQuotaSum === "function") updateQuotaSum();
+    document.querySelectorAll(".pool-preset-btn").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.preset === name);
+    });
+    var desc = document.getElementById("pool-preset-desc");
+    if (desc) desc.textContent = p.desc + "（下の数値は自由に微調整できます）";
+    if (save) { try { localStorage.setItem(KEY, name); } catch (e) {} }
+  }
+  function init() {
+    var box = document.getElementById("pool-config-box");
+    if (!box || document.getElementById("pool-preset-row")) return;
+    var row = document.createElement("div");
+    row.id = "pool-preset-row";
+    row.className = "pool-preset-row";
+    var title = document.createElement("div");
+    title.className = "pool-preset-title";
+    title.textContent = "🎲 ドラフトの傾向";
+    row.appendChild(title);
+    var btns = document.createElement("div");
+    btns.className = "pool-preset-btns";
+    Object.keys(PRESETS).forEach(function (name) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn btn-outline btn-sm pool-preset-btn";
+      b.dataset.preset = name;
+      b.textContent = PRESETS[name].label;
+      b.addEventListener("click", function () { apply(name, true); });
+      btns.appendChild(b);
+    });
+    row.appendChild(btns);
+    var desc = document.createElement("div");
+    desc.id = "pool-preset-desc";
+    desc.className = "pool-preset-desc";
+    row.appendChild(desc);
+    box.insertBefore(row, box.firstChild);
+    var saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    apply(PRESETS[saved] ? saved : "balanced", false);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
