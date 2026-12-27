@@ -2332,6 +2332,9 @@ button.overview-chip:disabled{cursor:default}
 @media (prefers-reduced-motion:reduce){.first-round-overlay{animation:none}.fr-confetti{display:none}}
 .bgm-toggle{min-height:44px;margin-left:8px}
 .bgm-volume{width:90px;min-height:44px;accent-color:#c9a227;vertical-align:middle;margin-left:6px}
+.predict-panel{margin:12px 0;padding:12px;border:1px solid var(--border,#333);border-radius:12px}
+.predict-panel h3{margin:0 0 8px;font-size:1rem}
+.predict-team{font-size:.85rem;line-height:1.6}
 
 </style>
 </head>
@@ -10005,6 +10008,107 @@ window.PLAYER_BIRTH_YEARS = {"A.エスピノーザ|オリックス":1998,"山下
       }
     } catch (e) {}
   }, 100);
+})();
+
+</script>
+<script>
+/* チーム名・ロゴ保存 / 指名予想 */
+(function () {
+  "use strict";
+  var LOGOS = ["⚾", "🦁", "🐯", "🦅", "🐉", "⭐", "🔥", "🌊", "🏯", "🍜"];
+  function initCustom() {
+    var box = document.getElementById("pool-config-box");
+    if (!box || document.getElementById("team-custom-row")) return;
+    var row = document.createElement("div");
+    row.id = "team-custom-row";
+    row.innerHTML = '<div class="pool-preset-title">🏟️ 自チーム名・ロゴ</div>';
+    var line = document.createElement("div");
+    line.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap";
+    var input = document.createElement("input");
+    input.type = "text"; input.id = "team-custom-name";
+    input.placeholder = "自チーム名";
+    input.style.cssText = "min-height:44px;flex:1;min-width:140px;padding:0 10px;border-radius:8px";
+    input.value = localStorage.getItem("npb2026_team_name_v1") || "";
+    var logoSel = document.createElement("select");
+    logoSel.id = "team-custom-logo";
+    logoSel.style.cssText = "min-height:44px;border-radius:8px";
+    LOGOS.forEach(function (l) {
+      var o = document.createElement("option"); o.value = l; o.textContent = l;
+      logoSel.appendChild(o);
+    });
+    logoSel.value = localStorage.getItem("npb2026_team_logo_v1") || "⚾";
+    function apply() {
+      var name = input.value.trim();
+      localStorage.setItem("npb2026_team_name_v1", name);
+      localStorage.setItem("npb2026_team_logo_v1", logoSel.value);
+      if (!name) return;
+      var full = logoSel.value + " " + name;
+      try {
+        if (typeof teamConfigs !== "undefined" && teamConfigs[0]) teamConfigs[0].name = full;
+      } catch (e) {}
+      var host = document.getElementById("host-team-name");
+      if (host) host.value = full;
+      var guest = document.getElementById("guest-team-name");
+      if (guest) guest.value = full;
+      document.querySelectorAll(".team-input-item input").forEach(function (el, i) {
+        if (i === 0) el.value = full;
+      });
+    }
+    input.addEventListener("change", apply);
+    logoSel.addEventListener("change", apply);
+    line.appendChild(logoSel); line.appendChild(input);
+    row.appendChild(line);
+    box.appendChild(row);
+    if (input.value) apply();
+  }
+
+  function starOf(p) {
+    var est = (window.PAWAPURO_ESTIMATES || {})[p.name + "|" + p.teamName];
+    return est ? est.star : 0;
+  }
+  function renderPredict() {
+    var panel = document.getElementById("predict-panel");
+    if (!panel) return;
+    try {
+      if (typeof state === "undefined" || !state.teams || state.teams.length < 2 ||
+          typeof ACTIVE_POOL === "undefined" || !ACTIVE_POOL.length) {
+        panel.innerHTML = ""; return;
+      }
+      var myIdx = 0;
+      if (typeof net !== "undefined" && net.playMode === "online") myIdx = net.myTeamIdx || 0;
+      var remaining = ACTIVE_POOL.filter(function (p) { return p.draftedBy == null; });
+      if (!remaining.length) { panel.innerHTML = ""; return; }
+      var targets = { "投手": 17, "捕手": 3, "二遊": 5, "一三": 4, "外野": 7 };
+      var html = '<h3>🔮 指名予想</h3>';
+      state.teams.forEach(function (t, ti) {
+        if (ti === myIdx) return;
+        var counts = {};
+        (t.roster || []).forEach(function (p) { counts[p.subPos] = (counts[p.subPos] || 0) + 1; });
+        var scored = remaining.map(function (p) {
+          var deficit = Math.max(0, (targets[p.subPos] || 5) - (counts[p.subPos] || 0));
+          return { p: p, score: starOf(p) + deficit * 12 };
+        }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3);
+        html += '<div class="predict-team"><strong>' + t.name + '</strong> が狙いそう: ' +
+          scored.map(function (s) {
+            return s.p.name + '（' + s.p.subPos + ' ☆' + starOf(s.p) + '）';
+          }).join('、') + '</div>';
+      });
+      if (panel.innerHTML !== html) panel.innerHTML = html;
+    } catch (e) {}
+  }
+  function initPredict() {
+    var draft = document.getElementById("draft-screen");
+    if (!draft || document.getElementById("predict-panel")) return;
+    var panel = document.createElement("div");
+    panel.id = "predict-panel";
+    panel.className = "predict-panel";
+    var log = draft.querySelector(".log-panel");
+    if (log) draft.insertBefore(panel, log); else draft.appendChild(panel);
+    setInterval(renderPredict, 1500);
+  }
+  function init() { initCustom(); initPredict(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();
 
 </script>
