@@ -8862,6 +8862,37 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,"
   }
 })();
 
+/* 公平抽選（各球団4〜8人）に合わせて、旧仕様「各球団6名ずつ」の表示文言を差し替える */
+(function () {
+  var REPLACEMENTS = [
+    ["オンライン対戦対応・2026年11月最新名簿・12球団×6人＝72人", "オンライン対戦対応・2026年11月最新名簿・候補72人（各球団4〜8人）"],
+    ["ドラフト会議 設定（12球団×6人＝72人ピック → 36人ずつ2人ドラフト）", "ドラフト会議 設定（候補72人ピック → 36人ずつ2人ドラフト）"],
+    ["72人（12球団×6人）ポジション＆戦力バランス配分", "72人（各球団4〜8人）ポジション＆戦力バランス配分"],
+    ["ポジション人数配分（合計72名／各球団6名ずつ厳密選出）", "ポジション人数配分（合計72名／各球団4〜8名）"],
+    ["※全12球団から各6名ずつ厳密選出済み（能力・役割は全盛期準拠）", "※全12球団から各4〜8名選出済み（能力・役割は全盛期準拠）"],
+    ["（12球団×各6名）", "（各球団4〜8名）"]
+  ];
+  function fixText(node) {
+    var v = node.nodeValue, orig = v;
+    REPLACEMENTS.forEach(function (pair) { v = v.split(pair[0]).join(pair[1]); });
+    if (v !== orig) node.nodeValue = v;
+  }
+  function fixAll() {
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(fixText);
+  }
+  fixAll();
+  /* 合計表示は元のコードが動的に書き換えるため、その要素だけ監視する */
+  var quota = document.getElementById("quota-sum-text");
+  if (quota && window.MutationObserver) {
+    new MutationObserver(function () {
+      if (quota.textContent.indexOf("各6名") !== -1) fixAll();
+    }).observe(quota, { childList: true, characterData: true, subtree: true });
+  }
+})();
+
 </script>
 </body>
 </html>
