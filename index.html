@@ -2314,6 +2314,22 @@ button.overview-chip:disabled{cursor:default}
   font-size:.85rem;font-weight:700}
 .star-sort-btn.active{background:#f5c542;color:#111;border-color:#f5c542}
 .commentary-item{color:#f5c542;font-style:italic}
+.first-round-overlay{position:fixed;inset:0;z-index:9998;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at center,rgba(245,197,66,.22),rgba(5,8,20,.88) 70%);
+  animation:fr-fade 2.6s ease forwards;text-align:center;padding:20px}
+.first-round-overlay .fr-kicker{color:#f5c542;letter-spacing:.35em;font-weight:700;font-size:.85rem}
+.first-round-overlay .fr-title{color:#fff;font-size:2rem;font-weight:900;margin:10px 0;
+  animation:fr-pop .5s cubic-bezier(.2,1.6,.4,1)}
+.first-round-overlay .fr-sub{color:#e8ecf5;font-size:1.05rem;font-weight:700}
+.first-round-overlay .fr-envelope{font-size:3.2rem;animation:fr-shake .12s linear 12}
+@keyframes fr-fade{0%{opacity:0}12%{opacity:1}82%{opacity:1}100%{opacity:0}}
+@keyframes fr-pop{0%{transform:scale(.6)}100%{transform:scale(1)}}
+@keyframes fr-shake{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.fr-confetti{position:absolute;top:-10px;width:8px;height:14px;opacity:.9;
+  animation:fr-fall 2.2s ease-in forwards}
+@keyframes fr-fall{to{transform:translateY(105vh) rotate(720deg);opacity:0}}
+@media (prefers-reduced-motion:reduce){.first-round-overlay{animation:none}.fr-confetti{display:none}}
 
 </style>
 </head>
@@ -9479,7 +9495,76 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
     }).observe(logList, { childList: true });
   }
 
-  function init() { initFilter(); initEncyclopedia(); initSortMeter(); initCommentary(); }
+
+  /* ---------- 4. 運命の1巡目指名（封筒演出＋ドラムロール） ---------- */
+  var frShown = {};
+  function drumroll() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      var ctx = drumroll.ctx || (drumroll.ctx = new AC());
+      if (ctx.state === "suspended") ctx.resume();
+      var t = ctx.currentTime;
+      for (var i = 0; i < 28; i++) {
+        var osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = 90 + i * 2;
+        var start = t + i * 0.055, vol = 0.04 + i * 0.006;
+        gain.gain.setValueAtTime(vol, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.09);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(start); osc.stop(start + 0.1);
+      }
+      [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) {
+        var osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "square"; osc.frequency.value = f;
+        var start = t + 1.6 + i * 0.13;
+        gain.gain.setValueAtTime(0.08, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(start); osc.stop(start + 0.4);
+      });
+      if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 160]);
+    } catch (e) {}
+  }
+  function showFirstRound(text) {
+    var overlay = el("div", "first-round-overlay");
+    overlay.appendChild(el("div", "fr-kicker", "FIRST ROUND"));
+    overlay.appendChild(el("div", "fr-envelope", "✉️"));
+    overlay.appendChild(el("div", "fr-title", "運命の1巡目指名"));
+    overlay.appendChild(el("div", "fr-sub", text));
+    var colors = ["#f5c542", "#f87171", "#60a5fa", "#34d399", "#fff"];
+    for (var i = 0; i < 40; i++) {
+      var c = el("div", "fr-confetti");
+      c.style.left = Math.random() * 100 + "%";
+      c.style.background = colors[i % colors.length];
+      c.style.animationDelay = (Math.random() * 0.7) + "s";
+      overlay.appendChild(c);
+    }
+    document.body.appendChild(overlay);
+    drumroll();
+    setTimeout(function () { overlay.remove(); }, 2700);
+  }
+  function initFirstRound() {
+    var logList = document.getElementById("log-list");
+    if (!logList || !window.MutationObserver) return;
+    new MutationObserver(function (mutations) {
+      mutations.forEach(function (m) {
+        Array.prototype.forEach.call(m.addedNodes, function (node) {
+          if (!node.textContent) return;
+          var text = node.textContent;
+          if (text.indexOf("1巡目") === -1) return;
+          if (text.indexOf("確定") === -1 && text.indexOf("交渉権") === -1) return;
+          var key = text.slice(0, 60);
+          if (frShown[key]) return;
+          frShown[key] = true;
+          showFirstRound(text.replace(/【[^】]*】/g, "").trim());
+        });
+      });
+    }).observe(logList, { childList: true });
+  }
+
+  function init() { initFilter(); initEncyclopedia(); initSortMeter(); initCommentary(); initFirstRound(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
