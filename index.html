@@ -2354,6 +2354,8 @@ button.overview-chip:disabled{cursor:default}
 
 .bgm-volume{display:none!important}
 
+.bgm-toggle{display:none!important}
+
 </style>
 </head>
 <body>
@@ -9781,6 +9783,9 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
       try { localStorage.setItem("npb2026_bgm_volume_v1", String(savedVol)); } catch (e) {}
       if (gain) gain.gain.value = savedVol; else if (audio) audio.volume = savedVol;
     });
+    function forceBgmOn() { if (!playing) btn.click(); }
+    document.addEventListener("pointerdown", forceBgmOn, { once: true });
+    document.addEventListener("keydown", forceBgmOn, { once: true });
     var header = document.querySelector("header") || document.body;
     header.appendChild(btn);
     header.appendChild(slider);
