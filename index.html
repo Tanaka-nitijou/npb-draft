@@ -9785,19 +9785,11 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
         audio.addEventListener("ended", function () {
           if (audio.src !== SRC2) {
             audio.src = SRC2; audio.loop = true;
-            if (gain && actx) {
-              gain.gain.setValueAtTime(0, actx.currentTime);
-              gain.gain.linearRampToValueAtTime(savedVol, actx.currentTime + 3);
-            }
+
           }
           audio.play().catch(function () {});
         });
-        try {
-          actx = new (window.AudioContext || window.webkitAudioContext)();
-          var srcNode = actx.createMediaElementSource(audio);
-          gain = actx.createGain(); gain.gain.value = savedVol;
-          srcNode.connect(gain); gain.connect(actx.destination);
-        } catch (e) { audio.volume = savedVol; }
+        audio.volume = savedVol;
       }
       if (actx && actx.state === "suspended") actx.resume();
       if (playing) { audio.pause(); playing = false; btn.textContent = "🎵 BGM OFF"; }
@@ -10299,7 +10291,7 @@ window.PLAYER_BIRTH_YEARS = {"A.エスピノーザ|オリックス":1998,"山下
       window.handleDraftClick = wrapped;
       try { handleDraftClick = wrapped; } catch (e) {}
     }
-    setInterval(refresh, 150);
+    setInterval(refresh, 700);
     if (window.MutationObserver) {
       var observer = new MutationObserver(function () { refresh(); });
       ["bid-panel", "log-list", "draft-board", "player-tbody", "remaining-meter", "predict-panel", "detail-sheet", "compare-tray", "lottery-modal"].forEach(function (id) {
