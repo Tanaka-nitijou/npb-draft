@@ -9811,6 +9811,12 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
       else if (audio && audio.paused) { if (actx) actx.resume(); audio.play().catch(function () {}); }
     }
     document.addEventListener("click", forceBgmOn); document.addEventListener("touchend", forceBgmOn);
+    setInterval(function bgmWatchdog() {
+      if (playing && audio && audio.paused) {
+        if (actx && actx.state === "suspended") actx.resume();
+        audio.play().catch(function () {});
+      }
+    }, 1000);
     document.addEventListener("keydown", forceBgmOn, { once: true });
     var header = document.querySelector("header") || document.body;
     header.appendChild(btn);
