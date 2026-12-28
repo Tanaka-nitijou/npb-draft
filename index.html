@@ -9656,6 +9656,17 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
     }
   }, 900);
 })();
+/* ウェーバールーレット自動進行 */
+(function () {
+  setInterval(function () {
+    var modal = document.getElementById("weber-roulette-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    var spin = document.getElementById("btn-spin-weber");
+    var confirm = document.getElementById("btn-confirm-weber");
+    if (spin && !spin.classList.contains("hidden") && !spin.disabled) spin.click();
+    else if (confirm && !confirm.classList.contains("hidden")) confirm.click();
+  }, 1200);
+})();
 
 </script>
 <script>
