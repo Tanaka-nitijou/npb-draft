@@ -9639,6 +9639,23 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
+/* CPU同士のくじは自動進行 */
+(function () {
+  setInterval(function () {
+    if (typeof state === "undefined" || !state.currentLottery) return;
+    var item = state.currentLottery;
+    if (item.chooserTid !== null) return;
+    var modal = document.getElementById("lottery-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    if (!item.resolved) {
+      var env = document.querySelector("#envelopes-container .envelope-card");
+      if (env) env.click();
+    } else {
+      var next = document.getElementById("btn-lottery-next");
+      if (next && !next.classList.contains("hidden")) next.click();
+    }
+  }, 900);
+})();
 
 </script>
 <script>
@@ -9755,7 +9772,13 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
         audio = new Audio(SRC);
         audio.loop = false;
         audio.addEventListener("ended", function () {
-          if (audio.src !== SRC2) { audio.src = SRC2; audio.loop = true; }
+          if (audio.src !== SRC2) {
+            audio.src = SRC2; audio.loop = true;
+            if (gain && actx) {
+              gain.gain.setValueAtTime(0, actx.currentTime);
+              gain.gain.linearRampToValueAtTime(savedVol, actx.currentTime + 2);
+            }
+          }
           audio.play().catch(function () {});
         });
         try {
@@ -9783,7 +9806,10 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
       try { localStorage.setItem("npb2026_bgm_volume_v1", String(savedVol)); } catch (e) {}
       if (gain) gain.gain.value = savedVol; else if (audio) audio.volume = savedVol;
     });
-    function forceBgmOn() { if (!playing) btn.click(); }
+    function forceBgmOn() {
+      if (!playing) btn.click();
+      else if (audio && audio.paused) { if (actx) actx.resume(); audio.play().catch(function () {}); }
+    }
     document.addEventListener("click", forceBgmOn); document.addEventListener("touchend", forceBgmOn);
     document.addEventListener("keydown", forceBgmOn, { once: true });
     var header = document.querySelector("header") || document.body;
