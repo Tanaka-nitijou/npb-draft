@@ -9095,35 +9095,35 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
     /* 守備位置へ☆順に割り当て（適性外は後回し） */
     var used = {}, assigned = {};
     ["捕", "遊", "二", "中", "三", "一", "右", "左", "DH"].forEach(function (posCode) {
-      var pick = batters.find(function (b) { return !used[b.id] && fits(b, posCode); }) ||
-                 batters.find(function (b) { return !used[b.id]; });
+      var pick = batters.find(function (b) { return !used[b.id] && fits(b, posCode); });
       if (pick) { used[pick.id] = true; assigned[posCode] = pick; }
     });
     var starters9 = Object.keys(assigned).map(function (k) { return { pos: k, p: assigned[k] }; });
-    /* 打順: 1・2番=ミート+走力、3〜5番=パワー+☆、6番以降=☆ */
-    function leadoff(x) { return ability(x.p, "ミート") + ability(x.p, "走力"); }
-    function cleanup(x) { return ability(x.p, "パワー") * 1.6 + starOf(x.p) * 0.25; }
-    var rest = starters9.slice();
-    function takeBest(fn) {
-      var best = null, bi = -1;
-      rest.forEach(function (x, i) { if (!best || fn(x) > fn(best)) { best = x; bi = i; } });
-      if (bi >= 0) rest.splice(bi, 1);
-      return best;
+    /* 打順: 現実的な組み方（1番出塁+走力、2番ミート、3番総合、4番長打、5番長打+総合、6番以降は総合順・捕手は下位寄り） */
+    function slotScore(x, slot) {
+      var meet = ability(x.p, "ミート"), power = ability(x.p, "パワー"), speed = ability(x.p, "走力");
+      var star = starOf(x.p);
+      if (slot === 0) return meet * 1.2 + speed * 1.1 + star * 0.15 - power * 0.2;
+      if (slot === 1) return meet * 1.5 + speed * 0.5 + star * 0.15;
+      if (slot === 2) return meet + power + star * 0.35;
+      if (slot === 3) return power * 1.8 + meet * 0.5 + star * 0.2;
+      if (slot === 4) return power * 1.3 + meet * 0.7 + star * 0.25;
+      return star + meet * 0.3 + power * 0.3 - (x.pos === "捕" ? 25 : 0);
     }
+    var rest = starters9.slice();
     var order = [];
-    order.push(takeBest(leadoff)); order.push(takeBest(leadoff));
-    order.push(takeBest(cleanup)); order.push(takeBest(cleanup)); order.push(takeBest(cleanup));
-    rest.sort(function (a, b) { return starOf(b.p) - starOf(a.p); });
-    order = order.concat(rest).filter(Boolean);
+    for (var slot = 0; slot < 9 && rest.length; slot++) {
+      var best = null, bi = -1;
+      rest.forEach(function (x, i) { if (!best || slotScore(x, slot) > slotScore(best, slot)) { best = x; bi = i; } });
+      order.push(best); rest.splice(bi, 1);
+    }
     var battingOrder = order.map(function (x) { return { pos: x.pos, playerId: x.p.id }; });
     while (battingOrder.length < 9) battingOrder.push({ pos: "DH", playerId: "" });
     /* 投手: 先発適性☆上位6→抑え→中継ぎ */
     var usedP = {};
     var starters = pitchers.filter(function (p) { return p.roleDetail === "先発"; }).slice(0, 6);
     starters.forEach(function (p) { usedP[p.id] = true; });
-    pitchers.forEach(function (p) {
-      if (starters.length < 6 && !usedP[p.id]) { starters.push(p); usedP[p.id] = true; }
-    });
+    /* 先発が足りなくても中継ぎ・抑えを先発に入れない */
     var closer = pitchers.find(function (p) { return !usedP[p.id] && p.roleDetail === "抑え"; }) ||
                  pitchers.find(function (p) { return !usedP[p.id]; });
     if (closer) usedP[closer.id] = true;
@@ -9666,6 +9666,36 @@ window.PAWAPURO_YEARLY = {"岩崎 優|阪神":{"pos":"P","years":[[2014,3.5,76,9
     if (spin && !spin.classList.contains("hidden") && !spin.disabled) spin.click();
     else if (confirm && !confirm.classList.contains("hidden")) confirm.click();
   }, 1200);
+})();
+/* 先発に中継ぎ・抑えを入れない（初期編成の補正） */
+(function () {
+  if (typeof initLineupForTeam !== "function" || initLineupForTeam.__roleFixed) return;
+  var orig = initLineupForTeam;
+  var wrapped = function (teamIdx) {
+    var had = state.lineupDraft && state.lineupDraft[teamIdx];
+    var lineup = orig.apply(this, arguments);
+    if (!had && lineup && state.teams[teamIdx]) {
+      var byId = {};
+      state.teams[teamIdx].roster.forEach(function (p) { byId[p.id] = p; });
+      var moved = [];
+      lineup.starterIds = lineup.starterIds.map(function (id) {
+        var p = byId[id];
+        if (p && p.roleDetail && p.roleDetail !== "先発") { moved.push(id); return ""; }
+        return id;
+      });
+      var used = {};
+      lineup.starterIds.concat(lineup.relieverIds, [lineup.closerId]).forEach(function (id) { if (id) used[id] = true; });
+      moved.forEach(function (id) {
+        if (!lineup.closerId) { lineup.closerId = id; return; }
+        var i = lineup.relieverIds.indexOf("");
+        if (i >= 0) lineup.relieverIds[i] = id;
+      });
+    }
+    return lineup;
+  };
+  wrapped.__roleFixed = true;
+  window.initLineupForTeam = wrapped;
+  try { initLineupForTeam = wrapped; } catch (e) {}
 })();
 
 </script>
